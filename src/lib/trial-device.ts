@@ -77,3 +77,31 @@ export async function closeRepeatTrial(userId: string): Promise<void> {
     console.error("[trial] repeat trial not closed:", err);
   }
 }
+
+/**
+ * Take back the window the database grants every new account, while
+ * `FREE_TRIAL` is off.
+ *
+ * Clears it rather than closing it: nobody was offered free days, so the
+ * account should read as a new customer — checkout greets a stranger, not
+ * "your free days are over", and the admin trial counts leave it out.
+ *
+ * Only while the account is still `unpaid`: a Google sign-up can pass through
+ * the callback twice within minutes, and by the second pass a receipt may have
+ * put its 48 hours of grace in the same column.
+ *
+ * Needs the service role, like `closeRepeatTrial`. Best effort — if it fails
+ * the account keeps the three days the database gave it.
+ */
+export async function withdrawSignupTrial(userId: string): Promise<void> {
+  try {
+    const { error } = await createAdminClient()
+      .from("profiles")
+      .update({ free_access_until: null })
+      .eq("id", userId)
+      .eq("payment_status", "unpaid");
+    if (error) console.error("[trial] sign-up trial not withdrawn:", error.message);
+  } catch (err) {
+    console.error("[trial] sign-up trial not withdrawn:", err);
+  }
+}

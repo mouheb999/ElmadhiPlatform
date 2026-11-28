@@ -15,7 +15,8 @@ import {
 import { GapInterstitial } from "@/components/funnel/interstitial";
 import { PlanReveal } from "@/components/funnel/plan-reveal";
 import { Logo } from "@/components/layout/logo";
-import { TRIAL_STARTED, trackStep } from "@/lib/funnel/track";
+import { TO_CHECKOUT, TRIAL_STARTED, trackStep } from "@/lib/funnel/track";
+import { FREE_TRIAL } from "@/lib/subscription";
 import { inRange, isComplete, type FunnelAnswers } from "@/lib/funnel/answers";
 import { captureAttribution, saveAnswers } from "@/lib/funnel/client-store";
 import { dir, t, type Locale, type StringKey } from "@/lib/i18n";
@@ -345,6 +346,13 @@ export function StartClient({
    * the questionnaire, so nothing here is asked twice.
    */
   function toSignup() {
+    // Trial switched off: on to the price, as before the trial. /checkout
+    // opens on its plan grid and asks for the account when one is chosen.
+    if (!FREE_TRIAL) {
+      trackStep(TO_CHECKOUT, locale);
+      router.push("/checkout?from=funnel");
+      return;
+    }
     trackStep(TRIAL_STARTED, locale);
     router.push("/login?mode=signup&next=%2Fdashboard");
   }

@@ -11,7 +11,9 @@ import {
   TRIAL_DEVICE_COOKIE_OPTIONS,
   closeRepeatTrial,
   isRepeatTrial,
+  withdrawSignupTrial,
 } from "@/lib/trial-device";
+import { FREE_TRIAL } from "@/lib/subscription";
 
 /**
  * An account this young, arriving through the callback, was just created by
@@ -49,8 +51,11 @@ export async function GET(request: NextRequest) {
       const createdAt = user?.created_at ? Date.parse(user.created_at) : NaN;
       if (user && Date.now() - createdAt < NEW_ACCOUNT_WINDOW_MS) {
         // One trial per device, for a Google sign-up too. See lib/trial-device.
+        // With the trial switched off, no free days for anybody.
         const marker = request.cookies.get(TRIAL_DEVICE_COOKIE)?.value;
-        if (isRepeatTrial(marker, user.id)) {
+        if (!FREE_TRIAL) {
+          await withdrawSignupTrial(user.id);
+        } else if (isRepeatTrial(marker, user.id)) {
           await closeRepeatTrial(user.id);
         } else {
           response.cookies.set(TRIAL_DEVICE_COOKIE, user.id, TRIAL_DEVICE_COOKIE_OPTIONS);

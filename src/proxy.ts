@@ -6,7 +6,7 @@ import {
   issueGateTicket,
   verifyGateTicket,
 } from "@/lib/paywall-gate";
-import { isSubscriptionActive } from "@/lib/subscription";
+import { FREE_TRIAL, isSubscriptionActive } from "@/lib/subscription";
 import {
   APP_SHELL_COOKIE,
   APP_SHELL_COOKIE_OPTIONS,
@@ -201,7 +201,11 @@ export async function proxy(request: NextRequest) {
     // three days a new sign-up does, starting now — see migration 062. The
     // function refuses anyone who has already had a window or ever paid, so
     // this is one extra call, once, for those accounts and nobody else.
+    //
+    // Not while the trial is switched off: every new account then has a NULL
+    // window too, and this would hand back the days sign-up just withdrew.
     if (
+      FREE_TRIAL &&
       profile &&
       !profile.is_admin &&
       profile.free_access_until === null &&

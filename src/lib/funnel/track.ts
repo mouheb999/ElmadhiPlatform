@@ -46,6 +46,8 @@ import type { Locale } from "@/lib/i18n";
  * a report across the change reads both as "left the reveal".
  */
 export const TRIAL_STARTED = "trial_started";
+/** The same tap while the trial is switched off (`FREE_TRIAL`): on to the price. */
+export const TO_CHECKOUT = "to_checkout";
 export const CHECKOUT_VIEWED = "checkout";
 export const PLAN_SELECTED = "plan_selected";
 export const SIGNUP_STARTED = "signup_started";

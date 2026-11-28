@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  FREE_TRIAL,
   RECEIPT_GRACE_HOURS,
   TRIAL_DAYS,
   extendFreeAccess,
@@ -200,12 +201,26 @@ describe("the free-access window (migration 058)", () => {
   it("falls back to the trial, not to nothing, when a receipt is turned down", () => {
     const now = new Date("2026-11-11T10:00:00Z");
     // Signed up yesterday: the trial still has two days, and they stay.
-    expect(revokeReceiptGrace("2026-11-10T10:00:00Z", now).toISOString()).toBe(
+    expect(revokeReceiptGrace("2026-11-10T10:00:00Z", now, TRIAL_DAYS).toISOString()).toBe(
       "2026-11-13T10:00:00.000Z",
     );
     // Signed up last month: the trial is long over, so access ends now.
-    expect(revokeReceiptGrace("2026-10-01T10:00:00Z", now).toISOString()).toBe(now.toISOString());
-    expect(revokeReceiptGrace(null, now).toISOString()).toBe(now.toISOString());
+    expect(revokeReceiptGrace("2026-10-01T10:00:00Z", now, TRIAL_DAYS).toISOString()).toBe(
+      now.toISOString(),
+    );
+    expect(revokeReceiptGrace(null, now, TRIAL_DAYS).toISOString()).toBe(now.toISOString());
     expect(TRIAL_DAYS).toBe(3);
+  });
+
+  it("gives back no trial days while the trial is switched off", () => {
+    const now = new Date("2026-11-11T10:00:00Z");
+    // Signed up yesterday, but no trial was granted: access ends now.
+    expect(revokeReceiptGrace("2026-11-10T10:00:00Z", now, 0).toISOString()).toBe(
+      now.toISOString(),
+    );
+    // The default follows the switch.
+    expect(revokeReceiptGrace("2026-11-10T10:00:00Z", now).toISOString()).toBe(
+      FREE_TRIAL ? "2026-11-13T10:00:00.000Z" : now.toISOString(),
+    );
   });
 });

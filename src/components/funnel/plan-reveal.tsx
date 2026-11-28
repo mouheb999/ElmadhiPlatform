@@ -3,7 +3,7 @@
 import { CalendarDays, Check, Flame, Info, ArrowLeft, ArrowRight } from "lucide-react";
 import { MilestoneTrack } from "@/components/funnel/milestone-track";
 import { Testimonials } from "@/components/funnel/proof";
-import { TRIAL_DAYS } from "@/lib/subscription";
+import { FREE_TRIAL, TRIAL_DAYS } from "@/lib/subscription";
 import { dir, t, weeksLabel, type Locale, type StringKey } from "@/lib/i18n";
 import type { FunnelAnswers } from "@/lib/funnel/answers";
 import { calculateFitnessPlan } from "@/lib/funnel/fitness-plan";
@@ -281,7 +281,9 @@ export function PlanReveal({
           onClick={onContinue}
           className="flex h-14 w-full items-center justify-center gap-2 rounded-full bg-accent font-display text-base font-bold text-bg shadow-[0_12px_32px_-8px_rgba(168,255,0,0.5)] transition-transform active:scale-[0.98]"
         >
-          {t(locale, "fn.r_cta_trial").replace("{days}", String(TRIAL_DAYS))}
+          {FREE_TRIAL
+            ? t(locale, "fn.r_cta_trial").replace("{days}", String(TRIAL_DAYS))
+            : t(locale, "fn.r_cta")}
           {direction === "rtl" ? (
             <ArrowLeft className="h-[18px] w-[18px]" />
           ) : (
@@ -289,16 +291,24 @@ export function PlanReveal({
           )}
         </button>
         {/* Three facts, in the order the reader asks them: does it cost
-            anything now, do I need a card, and what does it cost later. */}
+            anything now, do I need a card, and what does it cost later.
+            With the trial switched off the button goes to checkout, so the
+            line says that instead of promising free days. */}
         <p className="text-center text-[11.5px] leading-relaxed text-muted">
-          {t(locale, "fn.r_cta_trial_sub")}
-          {fromPerMonth !== null && (
+          {FREE_TRIAL ? (
             <>
-              {" "}
-              {t(locale, "fn.r_cta_then")}{" "}
-              <bdi className="font-bold text-ink">{fromPerMonth} DT</bdi>
-              {t(locale, "plans.per_month")}
+              {t(locale, "fn.r_cta_trial_sub")}
+              {fromPerMonth !== null && (
+                <>
+                  {" "}
+                  {t(locale, "fn.r_cta_then")}{" "}
+                  <bdi className="font-bold text-ink">{fromPerMonth} DT</bdi>
+                  {t(locale, "plans.per_month")}
+                </>
+              )}
             </>
+          ) : (
+            t(locale, "fn.r_cta_sub")
           )}
         </p>
       </div>

@@ -18,7 +18,9 @@ import {
   TRIAL_DEVICE_COOKIE_OPTIONS,
   closeRepeatTrial,
   isRepeatTrial,
+  withdrawSignupTrial,
 } from "@/lib/trial-device";
+import { FREE_TRIAL } from "@/lib/subscription";
 import { siteOrigin } from "@/lib/site-url";
 import { ATTRIBUTION_COOKIE, parseAttribution } from "@/lib/funnel/attribution";
 import { FUNNEL_COOKIE, parseFunnelAnswers } from "@/lib/funnel/answers";
@@ -353,7 +355,12 @@ export async function signUpWithPassword(
   // the database just granted are closed again; either way the browser is
   // marked from here on. Only for a real new account — an empty `identities`
   // means the address already existed and nothing was created.
-  if (data.user && (data.user.identities?.length ?? 0) > 0) {
+  //
+  // With the trial switched off the days are withdrawn for everybody and the
+  // browser is not marked: there is no trial for a marker to guard.
+  if (!FREE_TRIAL && data.user && (data.user.identities?.length ?? 0) > 0) {
+    await withdrawSignupTrial(data.user.id);
+  } else if (data.user && (data.user.identities?.length ?? 0) > 0) {
     const store = await cookies();
     const marker = store.get(TRIAL_DEVICE_COOKIE)?.value;
     if (isRepeatTrial(marker, data.user.id)) {

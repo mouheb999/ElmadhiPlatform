@@ -28,6 +28,29 @@ export type SubscriptionProfile = {
 export const TRIAL_DAYS = 3;
 
 /**
+ * Whether new accounts get the free days at all. Off for now.
+ *
+ * A code constant, not an environment variable, for the reason `REVERSE_TRIAL`
+ * is one: the proxy, the browser and the server are separate bundles and a
+ * `NEXT_PUBLIC_` value is frozen at build time, so a flag read in several of
+ * them has to be the same literal in all of them.
+ *
+ * While it is false:
+ *   - sign-up withdraws the window the database still grants (`handle_new_user`
+ *     keeps writing signup + 3 days) — see `withdrawSignupTrial`;
+ *   - the proxy no longer hands pre-trial accounts their welcome-back days;
+ *   - a turned-down receipt closes the window instead of falling back to
+ *     whatever was left of a trial that was never given;
+ *   - the funnel and the sign-up form stop promising free days, and the funnel
+ *     goes straight to checkout as it did before the trial.
+ * Receipt grace (`RECEIPT_GRACE_HOURS`) is unaffected. Trials already running
+ * when this was switched off run out on their own.
+ *
+ * Flip to true to bring the free days back; nothing else needs to change.
+ */
+export const FREE_TRIAL: boolean = false;
+
+/**
  * How long a customer who has attached a receipt is let in while a person
  * checks the transfer. Long enough to cover a weekend night; short enough that
  * a screenshot of nothing buys very little.
@@ -87,14 +110,15 @@ export function extendFreeAccess(
  *
  * The 48 hours were granted on the strength of that receipt, so they go — but
  * the sign-up trial was not, and whatever is left of it stays. An account past
- * its trial is closed as of now.
+ * its trial — or any account while `FREE_TRIAL` is off — is closed as of now.
  */
 export function revokeReceiptGrace(
   accountCreatedAt: string | null | undefined,
   now: Date = new Date(),
+  trialDays: number = FREE_TRIAL ? TRIAL_DAYS : 0,
 ): Date {
-  if (!accountCreatedAt) return now;
-  const trialEnd = new Date(new Date(accountCreatedAt).getTime() + TRIAL_DAYS * 86_400_000);
+  if (!accountCreatedAt || trialDays <= 0) return now;
+  const trialEnd = new Date(new Date(accountCreatedAt).getTime() + trialDays * 86_400_000);
   return trialEnd > now ? trialEnd : now;
 }
 

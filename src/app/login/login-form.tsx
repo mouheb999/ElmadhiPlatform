@@ -23,7 +23,7 @@ import { type Locale, monthsLabel, t, type StringKey } from "@/lib/i18n";
 import { safeNextPath } from "@/lib/safe-redirect";
 import { isValidPhone } from "@/lib/phone";
 import { trackMeta } from "@/lib/meta/pixel";
-import { TRIAL_DAYS } from "@/lib/subscription";
+import { FREE_TRIAL, TRIAL_DAYS } from "@/lib/subscription";
 import { SIGNUP_DONE, trackStep } from "@/lib/funnel/track";
 
 type Mode = "signin" | "signup";
@@ -252,14 +252,14 @@ export function LoginForm({
           <h1 className="text-[30px] font-extrabold leading-tight tracking-[-0.025em]">
             {mode === "signin"
               ? t(locale, "login.signin_title")
-              : plan
+              : plan || !FREE_TRIAL
                 ? t(locale, "login.signup_title")
                 : t(locale, "login.trial_title").replace("{days}", String(TRIAL_DAYS))}
           </h1>
           <p className="mt-2 text-base leading-relaxed text-muted">
             {mode === "signin"
               ? t(locale, "login.signin_sub")
-              : plan
+              : plan || !FREE_TRIAL
                 ? t(locale, "login.signup_sub")
                 : t(locale, "login.trial_sub")}
           </p>
@@ -336,7 +336,7 @@ export function LoginForm({
                 ? t(locale, "login.please_wait")
                 : mode === "signin"
                   ? t(locale, "login.sign_in")
-                  : plan
+                  : plan || !FREE_TRIAL
                     ? t(locale, "login.create_account")
                     : t(locale, "login.trial_cta").replace("{days}", String(TRIAL_DAYS))}
             </Button>
