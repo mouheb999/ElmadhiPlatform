@@ -35,9 +35,12 @@ const INTERACTIONS_URL = "https://generativelanguage.googleapis.com/v1beta/inter
  * endpoints, even though /v1beta/models still lists them. Verified working on
  * a fresh key: gemini-3.6-flash, gemini-3.5-flash-lite, gemini-3.1-flash-lite,
  * gemini-flash-latest. (gemini-3.5-flash was returning 503 overloaded.)
+ *
+ * Default is flash-lite: on 2026-12-02 both gemini-3.6-flash and
+ * gemini-flash-latest returned 503 "high demand" while flash-lite answered.
  */
 function modelId(): string {
-  return process.env.GEMINI_MODEL?.trim() || "gemini-3.6-flash";
+  return process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite";
 }
 
 // Inline bytes cap the whole request at 20MB; the client downscale keeps us
