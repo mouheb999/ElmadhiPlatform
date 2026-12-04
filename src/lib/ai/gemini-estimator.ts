@@ -35,9 +35,70 @@ const INTERACTIONS_URL = "https://generativelanguage.googleapis.com/v1beta/inter
  * endpoints, even though /v1beta/models still lists them. Verified working on
  * a fresh key: gemini-3.6-flash, gemini-3.5-flash-lite, gemini-3.1-flash-lite,
  * gemini-flash-latest. (gemini-3.5-flash was returning 503 overloaded.)
+ *
+ * The models tried, in order: `GEMINI_MODEL` first, then the fallbacks.
+ *
+ * A busy model is the common failure — "This model is currently experiencing
+ * high demand" (503), mostly in the Tunis evening, which is the US midday.
+ * Each model has its own capacity, so the lighter ones are usually still
+ * answering when the main one is not, and a slightly rougher estimate from a
+ * real model beats the catalog fallback. Override the list with
+ * `GEMINI_FALLBACK_MODELS` (comma-separated; empty to turn fallbacks off).
  */
-function modelId(): string {
-  return process.env.GEMINI_MODEL?.trim() || "gemini-3.6-flash";
+export function modelChain(
+  env: Record<string, string | undefined> = process.env,
+): string[] {
+  const primary = env.GEMINI_MODEL?.trim() || "gemini-3.6-flash";
+  const fallbacks = (env.GEMINI_FALLBACK_MODELS ?? "gemini-3.5-flash-lite,gemini-3.1-flash-lite")
+    .split(",")
+    .map((model) => model.trim())
+    .filter(Boolean);
+  return [...new Set([primary, ...fallbacks])];
+}
+
+/**
+ * The whole estimate has to fit inside the AI page's 60-second `maxDuration`,
+ * with the USDA grounding still to run after it. One slow model must not eat
+ * the time the next one needs.
+ */
+const TOTAL_BUDGET_MS = 40_000;
+const ATTEMPT_TIMEOUT_MS = 20_000;
+/** Not worth starting a model call with less than this left. */
+const MIN_ATTEMPT_MS = 4_000;
+
+/** A failed call, with what is needed to decide whether another model can help. */
+export class GeminiError extends Error {
+  constructor(
+    message: string,
+    /** HTTP status, when the API answered at all. */
+    readonly status?: number,
+  ) {
+    super(message);
+    this.name = "GeminiError";
+  }
+}
+
+/**
+ * Whether the next model in the chain is worth a try.
+ *
+ * Yes for anything about one model on one moment: busy or rate-limited
+ * (429, 5xx), a model id that has gone away (404), a timeout or dropped
+ * connection, and an answer that came back empty or unreadable. No for
+ * anything about the key or the account — 400, 401, 403 (a revoked key, an
+ * unpaid bill) — because every model would fail the same way, and for a photo
+ * in which the model found no food.
+ */
+export function isRetryableGeminiFailure(error: unknown): boolean {
+  if (error instanceof GeminiError) {
+    if (error.status === undefined) return true; // empty or unreadable answer
+    return error.status === 404 || error.status === 408 || error.status === 429 || error.status >= 500;
+  }
+  if (error instanceof SyntaxError) return true; // the JSON did not parse
+  // fetch() rejects with a TypeError on a network failure, and with a
+  // DOMException named TimeoutError / AbortError when the signal fires.
+  if (error instanceof TypeError) return true;
+  const name = (error as { name?: string } | null)?.name;
+  return name === "TimeoutError" || name === "AbortError";
 }
 
 // Inline bytes cap the whole request at 20MB; the client downscale keeps us
@@ -94,13 +155,39 @@ export async function estimateWithGemini(input: {
     });
   }
 
+  const deadline = Date.now() + TOTAL_BUDGET_MS;
+  const chain = modelChain();
+  let lastError: unknown = new GeminiError("No Gemini model was tried.");
+  for (const [index, model] of chain.entries()) {
+    const remaining = deadline - Date.now();
+    if (remaining < MIN_ATTEMPT_MS) break;
+    try {
+      return await requestEstimate(apiKey, model, parts, Math.min(ATTEMPT_TIMEOUT_MS, remaining));
+    } catch (error) {
+      lastError = error;
+      if (!isRetryableGeminiFailure(error) || index === chain.length - 1) break;
+      // A warning, not an error: the next model is about to answer instead.
+      console.warn(`[gemini] ${model} failed, trying ${chain[index + 1]}:`, (error as Error)?.message ?? error);
+    }
+  }
+  throw lastError;
+}
+
+/** One model, one attempt. */
+async function requestEstimate(
+  apiKey: string,
+  model: string,
+  parts: InputPart[],
+  timeoutMs: number,
+): Promise<MealEstimate> {
   const response = await fetch(INTERACTIONS_URL, {
     method: "POST",
     headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
     // Never cache: a new photo is a new request, and Next does not cache POST.
     cache: "no-store",
+    signal: AbortSignal.timeout(timeoutMs),
     body: JSON.stringify({
-      model: modelId(),
+      model,
       input: parts,
       response_format: {
         type: "text",
@@ -114,17 +201,19 @@ export async function estimateWithGemini(input: {
     // Surface the status so a 429 (free-tier quota) is distinguishable from a
     // 400 (bad model id) in logs, instead of silently becoming a fallback.
     const detail = await response.text().catch(() => "");
-    throw new Error(`Gemini HTTP ${response.status}: ${detail.slice(0, 200)}`);
+    throw new GeminiError(`Gemini HTTP ${response.status} (${model}): ${detail.slice(0, 200)}`, response.status);
   }
 
   const body = (await response.json()) as InteractionResponse;
   const outputText = readOutputText(body);
   if (!outputText) {
-    throw new Error(`Gemini returned no model_output text (status=${body.status ?? "?"}).`);
+    throw new GeminiError(`Gemini returned no model_output text (${model}, status=${body.status ?? "?"}).`);
   }
 
   const parsed = JSON.parse(outputText) as { items?: RawEstimatedItem[] };
   const items = normalizeItems(parsed.items);
+  // Not a GeminiError: the model answered and saw no food. Another model
+  // would most likely agree, so this goes straight to the catalog fallback.
   if (items.length === 0) throw new Error("Gemini detected no items.");
 
   return { items, simulated: false, provider: "gemini" };
